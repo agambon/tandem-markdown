@@ -114,8 +114,13 @@ async function assertBothKept(doc: vscode.TextDocument, typed: number): Promise<
     'the outside lines are where they were written',
   );
   assert.ok(text.includes(`Typing goes here${'x'.repeat(typed)}.\n`), 'every typed letter is where it was typed');
+  // Scope to this document so an earlier test's delayed onDidCloseTextDocument cannot bleed in.
+  const target = doc.uri.toString();
   assert.deepEqual(
-    (await api()).notices().map((n) => n.notice.kind),
+    (await api())
+      .notices()
+      .filter((n) => n.uri === target)
+      .map((n) => n.notice.kind),
     [],
   );
 }

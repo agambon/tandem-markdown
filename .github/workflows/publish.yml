@@ -1,7 +1,6 @@
-# Publishes Tandem Markdown to the Visual Studio Code Marketplace using GitHub Actions
-# Trusted Publishing (OIDC) without storing any Personal Access Token.
-# When the OVSX_PAT secret is configured, a separate follow-up job also publishes the same
-# extension to Open VSX (used by Antigravity IDE, Cursor, Windsurf, and VSCodium).
+# Publishes Tandem Markdown to the Visual Studio Code Marketplace and the Open VSX Registry
+# (used by Antigravity IDE, Cursor, Windsurf, and VSCodium) using GitHub Actions Trusted
+# Publishing (OIDC) without storing any Personal Access Token.
 # Triggers automatically when a `v*` GitHub Release is published, or manually via workflow_dispatch.
 name: Publish to Marketplace
 
@@ -64,41 +63,26 @@ jobs:
     if: ${{ github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v') }}
     permissions:
       contents: read
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Check whether OVSX_PAT secret is configured
-        id: check
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: |
-          if [ -n "$OVSX_PAT" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "OVSX_PAT secret is not set; skipping Open VSX publish."
-          fi
       - uses: actions/checkout@v7
-        if: steps.check.outputs.configured == 'true'
       - uses: actions/setup-node@v7
-        if: steps.check.outputs.configured == 'true'
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-        if: steps.check.outputs.configured == 'true'
-      - name: Package and publish to Open VSX Registry
-        if: steps.check.outputs.configured == 'true'
+      - name: Package and publish to Open VSX with OIDC Trusted Publishing
         env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
           IS_PRE_RELEASE: ${{ github.event_name == 'release' && github.event.release.prerelease || inputs.pre_release }}
         run: |
           VER=$(node -p "require('./package.json').version")
           VSIX="tandem-markdown-${VER}.vsix"
           if [ "$IS_PRE_RELEASE" = "true" ]; then
             npx @vscode/vsce package --no-dependencies --pre-release -o "$VSIX"
-            npx ovsx publish "$VSIX" --pre-release --pat "$OVSX_PAT"
+            npx ovsx publish "$VSIX" --pre-release --trusted-publishing
           else
             npx @vscode/vsce package --no-dependencies -o "$VSIX"
-            npx ovsx publish "$VSIX" --pat "$OVSX_PAT"
+            npx ovsx publish "$VSIX" --trusted-publishing
           fi
