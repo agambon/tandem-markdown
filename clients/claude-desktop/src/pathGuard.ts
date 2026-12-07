@@ -3,6 +3,7 @@
 
 import { lstatSync, realpathSync } from 'node:fs';
 import { lstat, realpath } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
 export const MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown', '.txt']);
@@ -18,6 +19,46 @@ export const IMAGE_MIME_BY_EXT: Readonly<Record<string, string>> = {
 };
 
 const PLACEHOLDER_RE = /^\$\{[^}]+\}$/;
+const SYSTEM_DIR_TOKEN_RE = /^\$\{(HOME|DOCUMENTS|DESKTOP|DOWNLOADS)\}(?:[\\/](.*))?$/;
+const SETTINGS_LOCATION =
+  'Settings > Desktop app, then "Manage" next to Extensions (or Settings > Extensions in older builds)';
+
+export type SystemDirKey = 'HOME' | 'DOCUMENTS' | 'DESKTOP' | 'DOWNLOADS';
+export type SystemDirMap = Partial<Record<SystemDirKey, string>>;
+
+function resolvedEnvDir(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed || PLACEHOLDER_RE.test(trimmed) || trimmed.includes('\0')) return undefined;
+  return trimmed;
+}
+
+/**
+ * Reads OS system directory paths injected via mcp_config.env, falling back to os.homedir().
+ * Single-pass substitution in @anthropic-ai/mcpb resolves top-level env vars even when it skips
+ * placeholders nested inside user_config defaults.
+ */
+export function systemDirsFromEnv(env: NodeJS.ProcessEnv = process.env, homeDir = os.homedir()): SystemDirMap {
+  const home = resolvedEnvDir(env.TANDEM_SYS_HOME) ?? (homeDir || undefined);
+  const out: SystemDirMap = {};
+  if (home) out.HOME = home;
+  const documents = resolvedEnvDir(env.TANDEM_SYS_DOCUMENTS) ?? (home ? path.join(home, 'Documents') : undefined);
+  const desktop = resolvedEnvDir(env.TANDEM_SYS_DESKTOP) ?? (home ? path.join(home, 'Desktop') : undefined);
+  const downloads = resolvedEnvDir(env.TANDEM_SYS_DOWNLOADS) ?? (home ? path.join(home, 'Downloads') : undefined);
+  if (documents) out.DOCUMENTS = documents;
+  if (desktop) out.DESKTOP = desktop;
+  if (downloads) out.DOWNLOADS = downloads;
+  return out;
+}
+
+function expandSystemDirToken(trimmed: string, dirs: SystemDirMap): string {
+  const match = SYSTEM_DIR_TOKEN_RE.exec(trimmed);
+  if (!match) return trimmed;
+  const key = match[1] as SystemDirKey;
+  const base = dirs[key];
+  if (!base) return trimmed;
+  const suffix = match[2];
+  return suffix ? path.join(base, suffix) : base;
+}
 
 export function normalizeForCompare(p: string, platform = process.platform): string {
   const resolved = path.resolve(p);
@@ -39,17 +80,20 @@ export function parseReadOnlyFlag(raw: string | undefined): boolean {
 }
 
 /**
- * Resolves configured CLI/env root directories via realpathSync, dropping unsubstituted
- * MCPB placeholders, duplicates, and non-directory entries.
+ * Resolves configured CLI/env root directories via realpathSync, expanding known MCPB system
+ * directory placeholders and dropping unknown placeholders, duplicates, and non-directories.
  */
-export function resolveAllowedRoots(candidates: readonly string[]): string[] {
+export function resolveAllowedRoots(
+  candidates: readonly string[],
+  systemDirs: SystemDirMap = systemDirsFromEnv(),
+): string[] {
   const seen = new Set<string>();
   const roots: string[] = [];
   for (const raw of candidates) {
-    const trimmed = raw.trim();
-    if (!trimmed || PLACEHOLDER_RE.test(trimmed) || trimmed.includes('\0')) continue;
+    const expanded = expandSystemDirToken(raw.trim(), systemDirs).trim();
+    if (!expanded || PLACEHOLDER_RE.test(expanded) || expanded.includes('\0')) continue;
     try {
-      const real = realpathSync(path.resolve(trimmed));
+      const real = realpathSync(path.resolve(expanded));
       if (!lstatSync(real).isDirectory()) continue;
       const key = normalizeForCompare(real);
       if (seen.has(key)) continue;
@@ -86,21 +130,54 @@ function assertCleanPathInput(input: string): string {
   return trimmed;
 }
 
+/** Builds an actionable error when no allowed folders are configured. */
+export function noAllowedFoldersError(requestedPath?: string, isDirectory = false): PathAccessError {
+  const trimmed = requestedPath?.trim();
+  if (trimmed) {
+    const suggestion = path.isAbsolute(trimmed)
+      ? isDirectory
+        ? path.resolve(trimmed)
+        : path.dirname(path.resolve(trimmed))
+      : null;
+    const folderHint = suggestion ? `Add "${suggestion}" (or a parent folder)` : 'Add the folder containing that file';
+    return new PathAccessError(
+      `No allowed folders are configured (currently allowed: none). Could not access "${trimmed}". ${folderHint} in Claude Desktop under ${SETTINGS_LOCATION}, then retry.`,
+    );
+  }
+  return new PathAccessError(
+    `No allowed folders are configured (currently allowed: none). Add at least one folder in Claude Desktop under ${SETTINGS_LOCATION}, then retry.`,
+  );
+}
+
+/** Builds an actionable error when a path falls outside the configured allowed folders. */
+export function outsideAllowedFoldersError(
+  requestedPath: string,
+  allowedRoots: readonly string[],
+  isDirectory = false,
+): PathAccessError {
+  const resolved = path.resolve(requestedPath);
+  const suggested = isDirectory ? resolved : path.dirname(resolved);
+  const allowedList = allowedRoots.length > 0 ? allowedRoots.join(', ') : 'none';
+  return new PathAccessError(
+    `Access denied: "${requestedPath}" is outside the allowed folders (currently allowed: ${allowedList}). To allow it, add "${suggested}" (or a parent folder) in Claude Desktop under ${SETTINGS_LOCATION}, then retry.`,
+  );
+}
+
 function resolveCandidate(input: string, allowedRoots: readonly string[]): string {
   const clean = assertCleanPathInput(input);
   if (allowedRoots.length === 0) {
-    throw new PathAccessError('No allowed folders are configured. Add at least one folder in extension settings.');
+    throw noAllowedFoldersError(clean);
   }
   if (path.isAbsolute(clean)) return path.resolve(clean);
   if (allowedRoots.length === 1) return path.resolve(allowedRoots[0]!, clean);
   throw new PathAccessError(
-    'Relative paths are ambiguous when multiple allowed folders are configured. Use an absolute path.',
+    `Relative paths are ambiguous when multiple allowed folders are configured (${allowedRoots.join(', ')}). Use an absolute path.`,
   );
 }
 
-function assertConfined(realPath: string, allowedRoots: readonly string[]): void {
+function assertConfined(realPath: string, allowedRoots: readonly string[], requestedPath: string): void {
   if (!allowedRoots.some((root) => isWithinRoot(realPath, root))) {
-    throw new PathAccessError('Access denied: path is outside the configured allowed folders.');
+    throw outsideAllowedFoldersError(requestedPath, allowedRoots);
   }
 }
 
@@ -119,7 +196,7 @@ export async function resolveExistingAllowedFile(
   } catch {
     throw new PathAccessError(`File not found: ${path.basename(candidate)}`);
   }
-  assertConfined(real, allowedRoots);
+  assertConfined(real, allowedRoots, candidate);
   const st = await lstat(real);
   if (!st.isFile()) throw new PathAccessError('Target path is not a regular file.');
   if (kind === 'markdown' && !isMarkdownFilePath(real)) {
@@ -168,7 +245,7 @@ export async function resolveMarkdownForOpenOrCreate(
   } catch {
     throw new PathAccessError('Parent directory does not exist.');
   }
-  assertConfined(realParent, allowedRoots);
+  assertConfined(realParent, allowedRoots, candidate);
   const parentStat = await lstat(realParent);
   if (!parentStat.isDirectory()) throw new PathAccessError('Parent path is not a directory.');
   const base = path.basename(candidate);

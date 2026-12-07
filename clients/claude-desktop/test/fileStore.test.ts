@@ -10,7 +10,13 @@ import {
   resolveRelativeMarkdown,
   writeMarkdownFile,
 } from '../src/fileStore';
-import { isWithinRoot, parseReadOnlyFlag, PathAccessError, resolveAllowedRoots } from '../src/pathGuard';
+import {
+  isWithinRoot,
+  parseReadOnlyFlag,
+  PathAccessError,
+  resolveAllowedRoots,
+  systemDirsFromEnv,
+} from '../src/pathGuard';
 
 let tmpRoot = '';
 let allowedDir = '';
@@ -147,5 +153,65 @@ describe('pathGuard & fileStore', () => {
     await writeFile(path.join(allowedDir, 'node_modules', 'pkg', 'README.md'), 'skip', 'utf8');
     const listed = await listMarkdownFiles(roots);
     expect(listed.files.map((f) => f.relativePath).sort()).toEqual(['fresh.md', 'other.md']);
+  });
+
+  it('expands MCPB system directory placeholders and ignores unknown placeholders', async () => {
+    const fakeHome = path.join(tmpRoot, 'home');
+    const fakeDocs = path.join(tmpRoot, 'redirected-docs');
+    const fakeSub = path.join(fakeHome, 'projects');
+    await mkdir(fakeDocs, { recursive: true });
+    await mkdir(fakeSub, { recursive: true });
+
+    const dirs = systemDirsFromEnv(
+      {
+        TANDEM_SYS_HOME: fakeHome,
+        TANDEM_SYS_DOCUMENTS: fakeDocs,
+        TANDEM_SYS_DESKTOP: '${DESKTOP}',
+      },
+      fakeHome,
+    );
+    expect(dirs.HOME).toBe(fakeHome);
+    expect(dirs.DOCUMENTS).toBe(fakeDocs);
+    expect(dirs.DESKTOP).toBe(path.join(fakeHome, 'Desktop'));
+
+    const roots = resolveAllowedRoots(
+      ['${DOCUMENTS}', '${HOME}/projects', '${user_config.allowed_directories}', '${UNKNOWN_TOKEN}'],
+      dirs,
+    );
+    expect(roots).toHaveLength(2);
+    expect(roots.some((r) => isWithinRoot(r, fakeDocs))).toBe(true);
+    expect(roots.some((r) => isWithinRoot(r, fakeSub))).toBe(true);
+  });
+
+  it('reports actionable folder errors for empty and outside-root paths', async () => {
+    const targetFile = path.join(outsideDir, 'draft.md');
+    await writeFile(targetFile, '# Draft\n', 'utf8');
+
+    await expect(openOrCreateMarkdown(targetFile, [], { create: false, readOnly: false })).rejects.toThrow(
+      new RegExp(`currently allowed: none.*Settings > Desktop app`),
+    );
+    try {
+      await openOrCreateMarkdown(targetFile, [], { create: false, readOnly: false });
+    } catch (error) {
+      const msg = (error as Error).message;
+      expect(msg).toContain(targetFile);
+      expect(msg).toContain(outsideDir);
+    }
+
+    await expect(listMarkdownFiles([])).rejects.toThrow(/currently allowed: none.*Settings > Desktop app/);
+
+    const roots = resolveAllowedRoots([allowedDir]);
+    try {
+      await openOrCreateMarkdown(targetFile, roots, { create: false, readOnly: false });
+      throw new Error('expected PathAccessError');
+    } catch (error) {
+      const msg = (error as Error).message;
+      expect(msg).toContain(targetFile);
+      expect(msg).toContain(outsideDir);
+      expect(msg).toContain(roots[0]!);
+      expect(msg).toContain('Settings > Desktop app');
+    }
+
+    await expect(listMarkdownFiles(roots, { directory: outsideDir })).rejects.toThrow(/Settings > Desktop app/);
   });
 });

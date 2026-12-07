@@ -26,7 +26,11 @@
       "command": "node",
       "args": ["${__dirname}/server/index.cjs", "${user_config.allowed_directories}"],
       "env": {
-        "TANDEM_READ_ONLY": "${user_config.read_only}"
+        "TANDEM_READ_ONLY": "${user_config.read_only}",
+        "TANDEM_SYS_HOME": "${HOME}",
+        "TANDEM_SYS_DOCUMENTS": "${DOCUMENTS}",
+        "TANDEM_SYS_DESKTOP": "${DESKTOP}",
+        "TANDEM_SYS_DOWNLOADS": "${DOWNLOADS}"
       }
     }
   },

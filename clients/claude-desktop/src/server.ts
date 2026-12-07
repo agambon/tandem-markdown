@@ -14,7 +14,7 @@ import {
   resolveRelativeMarkdown,
   writeMarkdownFile,
 } from './fileStore';
-import { parseReadOnlyFlag, resolveAllowedRoots } from './pathGuard';
+import { parseReadOnlyFlag, resolveAllowedRoots, systemDirsFromEnv } from './pathGuard';
 
 declare const __TANDEM_VERSION__: string | undefined;
 const RESOURCE_URI = 'ui://tandem-markdown/viewer.html';
@@ -25,7 +25,7 @@ const HTML_PATH = process.env.TANDEM_MARKDOWN_HTML || path.join(__dirname, 'view
 const envDirs = process.env.TANDEM_ALLOWED_DIRS
   ? process.env.TANDEM_ALLOWED_DIRS.split(path.delimiter).filter(Boolean)
   : [];
-const allowedRoots = resolveAllowedRoots([...process.argv.slice(2), ...envDirs]);
+const allowedRoots = resolveAllowedRoots([...process.argv.slice(2), ...envDirs], systemDirsFromEnv(process.env));
 const readOnlyMode = parseReadOnlyFlag(process.env.TANDEM_READ_ONLY);
 
 function toErrorMessage(error: unknown): string {

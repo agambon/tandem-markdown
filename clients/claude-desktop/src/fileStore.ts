@@ -7,7 +7,9 @@ import {
   imageMimeForPath,
   isMarkdownFilePath,
   isWithinRoot,
+  noAllowedFoldersError,
   normalizeForCompare,
+  outsideAllowedFoldersError,
   PathAccessError,
   resolveExistingAllowedFile,
   resolveMarkdownForOpenOrCreate,
@@ -217,15 +219,16 @@ export async function listMarkdownFiles(
   allowedRoots: readonly string[],
   options?: { query?: string; limit?: number; directory?: string },
 ): Promise<{ files: ListedMarkdownFile[]; truncated: boolean }> {
+  const requestedDir = options?.directory?.trim();
   if (allowedRoots.length === 0) {
-    throw new PathAccessError('No allowed folders are configured. Add at least one folder in extension settings.');
+    throw noAllowedFoldersError(requestedDir || undefined, true);
   }
 
   let scanRoots: string[] = [...allowedRoots];
-  if (options?.directory && options.directory.trim()) {
-    const dirReal = await realpath(path.resolve(options.directory.trim()));
+  if (requestedDir) {
+    const dirReal = await realpath(path.resolve(requestedDir));
     if (!allowedRoots.some((r) => isWithinRoot(dirReal, r))) {
-      throw new PathAccessError('Access denied: directory is outside the configured allowed folders.');
+      throw outsideAllowedFoldersError(requestedDir, allowedRoots, true);
     }
     scanRoots = [dirReal];
   }

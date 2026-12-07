@@ -5,8 +5,8 @@ Interactive WYSIWYG Markdown editor inside **Claude Desktop** conversations via 
 ## Install in Claude Desktop
 
 1. Download or build `tandem-markdown-claude-desktop-<version>.mcpb`.
-2. Open **Claude Desktop > Settings > Extensions** (drag and drop the `.mcpb` file, or pick **Install Extension...**).
-3. Choose one or more **Allowed Folders** when prompted (plus optional **Read-Only Mode**).
+2. Open **Claude Desktop > Settings > Desktop app**, click **Manage** next to **Extensions**, open **Advanced settings**, and click **Install Extension...** to pick the `.mcpb` file *(on older builds, go directly to **Settings > Extensions** and drag and drop the file)*.
+3. Keep the default **Documents** folder or choose your own **Allowed Folders** (plus optional **Read-Only Mode**).
 4. Ask Claude to open a note, for example: *"Open `notes/roadmap.md` in Tandem Markdown."*
 
 *(Manual `claude_desktop_config.json` setup also works by pointing `command: "node"` at `server/index.cjs` and passing allowed folder paths as `args` or in `TANDEM_ALLOWED_DIRS`.)*
@@ -23,6 +23,7 @@ Interactive WYSIWYG Markdown editor inside **Claude Desktop** conversations via 
 ## Known limits
 
 - Claude Desktop opens MCP Apps when a tool is invoked (such as `open_markdown`), not by clicking arbitrary files in a side tree.
+- Works in Claude Desktop's **Chat** tab. The **Code** tab does not load `.mcpb` extensions, and even when added manually as a stdio server its embedded iframe currently omits the `tools/call` IPC bridge (`IPC not available for MCP tool call`).
 - Mermaid diagrams remain editable fenced code blocks in v1 to stay compact and compatible with strict default-deny iframe CSP.
 - Remote images (`http:` / `https:`) are disabled by default to avoid unintended network fetches; local relative images inside Allowed Folders and `data:image/` URIs render inline.
 
