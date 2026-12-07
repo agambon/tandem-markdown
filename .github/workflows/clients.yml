@@ -1,7 +1,7 @@
 # Builds, tests, and packages non-VS-Code client adapters without affecting publish.yml.
 # Tag releases with `antigravity-vX.Y.Z` or `claude-desktop-vX.Y.Z` to verify versions and upload archives.
-# Note: Do not create a GitHub Release for client tags without first guarding publish.yml,
-# which deploys the VS Code extension on release events.
+# When ANTIGRAVITY_MIRROR_DEPLOY_KEY is configured, `antigravity-v*` tags (or workflow_dispatch with
+# sync_mirror=true) also push the compiled dist/antigravity-app/ tree to the standalone plugin mirror repo.
 name: Clients
 
 on:
@@ -40,6 +40,11 @@ on:
       - '.prettierrc.json'
       - '.github/workflows/clients.yml'
   workflow_dispatch:
+    inputs:
+      sync_mirror:
+        description: 'Push built Antigravity plugin to agambon/tandem-markdown-antigravity'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -120,6 +125,67 @@ jobs:
           name: tandem-markdown-antigravity
           path: 'tandem-markdown-antigravity-*.zip'
           if-no-files-found: error
+      - name: Sync built plugin to standalone mirror repository
+        if: ${{ startsWith(github.ref, 'refs/tags/antigravity-v') || (github.event_name == 'workflow_dispatch' && inputs.sync_mirror) }}
+        env:
+          DEPLOY_KEY: ${{ secrets.ANTIGRAVITY_MIRROR_DEPLOY_KEY }}
+          MIRROR_REPO: ${{ vars.ANTIGRAVITY_MIRROR_REPO || 'agambon/tandem-markdown-antigravity' }}
+          SOURCE_SHA: ${{ github.sha }}
+          IS_DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_KEY" ]; then
+            if [ "$IS_DISPATCH" = "true" ]; then
+              echo "ANTIGRAVITY_MIRROR_DEPLOY_KEY secret is not configured." >&2
+              exit 1
+            fi
+            echo "::warning::ANTIGRAVITY_MIRROR_DEPLOY_KEY secret is not set; skipping mirror sync."
+            exit 0
+          fi
+
+          KEY_FILE="${RUNNER_TEMP}/mirror_deploy_key"
+          KNOWN_HOSTS="${RUNNER_TEMP}/mirror_known_hosts"
+          MIRROR_DIR="${RUNNER_TEMP}/mirror_checkout"
+          cleanup() { rm -rf "$KEY_FILE" "$KNOWN_HOSTS" "$MIRROR_DIR"; }
+          trap cleanup EXIT
+
+          printf '%s\n' "$DEPLOY_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          ssh-keyscan -t ed25519 github.com > "$KNOWN_HOSTS" 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ${KEY_FILE} -o IdentitiesOnly=yes -o UserKnownHostsFile=${KNOWN_HOSTS} -o StrictHostKeyChecking=yes"
+
+          REMOTE_URL="git@github.com:${MIRROR_REPO}.git"
+          VER=$(node -p "require('./dist/antigravity-app/plugin.json').version")
+
+          mkdir -p "$MIRROR_DIR"
+          if git clone --depth 1 --branch main "$REMOTE_URL" "$MIRROR_DIR" 2>/dev/null; then
+            echo "Cloned existing mirror branch main."
+          else
+            rm -rf "$MIRROR_DIR"
+            mkdir -p "$MIRROR_DIR"
+            git -C "$MIRROR_DIR" init -b main
+            git -C "$MIRROR_DIR" remote add origin "$REMOTE_URL"
+          fi
+
+          find "$MIRROR_DIR" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          cp -R dist/antigravity-app/. "$MIRROR_DIR/"
+
+          git -C "$MIRROR_DIR" config user.name "Alex Gambon"
+          git -C "$MIRROR_DIR" config user.email "42783500+agambon@users.noreply.github.com"
+          git -C "$MIRROR_DIR" add -u
+          git -C "$MIRROR_DIR" add -- plugin.json mcp_config.json README.md LICENSE THIRD_PARTY_NOTICES.md assets/ dist/
+
+          if ! git -C "$MIRROR_DIR" diff --cached --quiet; then
+            git -C "$MIRROR_DIR" commit -m "Release Antigravity plugin v${VER} (${SOURCE_SHA:0:7})"
+          fi
+          git -C "$MIRROR_DIR" push origin main
+
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            if ! git -C "$MIRROR_DIR" ls-remote --tags origin "refs/tags/v${VER}" | grep -q .; then
+              git -C "$MIRROR_DIR" tag "v${VER}"
+              git -C "$MIRROR_DIR" push origin "v${VER}"
+            fi
+          fi
 
   claude-desktop:
     name: Claude Desktop MCPB extension

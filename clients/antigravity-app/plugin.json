@@ -5,6 +5,11 @@
   "version": "0.1.0",
   "description": "Live WYSIWYG Markdown editor for the Antigravity App side panel with 3-way merging of agent edits, Raw Source mode, and inline comments to chat.",
   "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open README.md so I can edit it in Tandem Markdown",
+    "Create a new Markdown note and open it for live collaborative editing",
+    "Revise the lines I attached from Tandem Markdown comments"
+  ],
   "author": {
     "name": "Fort Whimsy LLC",
     "url": "https://fortwhimsy.com"
