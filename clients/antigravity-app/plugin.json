@@ -1,0 +1,16 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "tandem-markdown",
+  "displayName": "Tandem Markdown",
+  "version": "0.1.0",
+  "description": "Live WYSIWYG Markdown editor for the Antigravity App side panel with 3-way merging of agent edits, Raw Source mode, and inline comments to chat.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Fort Whimsy LLC",
+    "url": "https://fortwhimsy.com"
+  },
+  "homepage": "https://github.com/agambon/tandem-markdown#readme",
+  "repository": "https://github.com/agambon/tandem-markdown",
+  "license": "MIT",
+  "keywords": ["markdown", "editor", "wysiwyg", "live-preview", "merge", "notes", "tables"]
+}

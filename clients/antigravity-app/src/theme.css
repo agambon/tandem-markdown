@@ -1,0 +1,428 @@
+/* Maps Antigravity MCP App host style tokens to Tandem Markdown's --vscode-* variables
+   and styles the minimal Antigravity shell (bottom status bar, Raw Source view, comment drawer). */
+
+body {
+  --vscode-editor-background: var(--color-background-primary, var(--tm-fb-bg));
+  --vscode-editor-foreground: var(--color-text-primary, var(--tm-fb-fg));
+  --vscode-descriptionForeground: var(--color-text-secondary, var(--tm-fb-faded));
+  --vscode-textLink-foreground: var(--color-text-info, var(--tm-fb-link));
+  --vscode-editorWidget-background: var(--color-background-secondary, var(--tm-fb-widget-bg));
+  --vscode-editorWidget-foreground: var(--color-text-primary, var(--tm-fb-fg));
+  --vscode-editorWidget-border: var(--color-border-primary, var(--tm-fb-border));
+  --vscode-textBlockQuote-border: var(--color-border-secondary, var(--tm-fb-quote-border));
+  --vscode-textBlockQuote-background: var(--color-background-secondary, var(--tm-fb-quote-bg));
+  --vscode-textCodeBlock-background: var(--color-background-secondary, var(--tm-fb-code-bg));
+  --vscode-textSeparator-foreground: var(--color-border-primary, var(--tm-fb-border));
+  --vscode-focusBorder: var(--color-ring-primary, var(--tm-fb-link));
+  --vscode-editorWarning-foreground: var(--color-text-warning, var(--tm-fb-warning));
+  --vscode-editorError-foreground: var(--color-text-danger, var(--tm-fb-error));
+  --vscode-editorInfo-foreground: var(--color-text-info, var(--tm-fb-info));
+  --vscode-button-secondaryBackground: var(--color-background-tertiary, var(--tm-fb-button2-bg));
+  --vscode-button-secondaryForeground: var(--color-text-primary, var(--tm-fb-button2-fg));
+  --vscode-font-family: var(--font-sans, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  --vscode-font-size: 13px;
+  --vscode-editor-font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  overflow: hidden;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground);
+  font-family: var(--vscode-font-family);
+}
+
+#ag-shell {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground);
+}
+
+#ag-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Override panel.css fixed fullscreen box so the bottom status bar sits below cleanly. */
+#tm-root.tm-root {
+  position: relative;
+  inset: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Slightly tighter side-panel padding when the pane is narrow. */
+@media (max-width: 680px) {
+  #tm-root.tm-root .tm-editor .cm-editor .cm-content {
+    padding: 18px 16px;
+  }
+}
+
+/* Loading / fatal overlay */
+.ag-state-view {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-descriptionForeground);
+  font-size: 13px;
+}
+
+.ag-state-view strong {
+  color: var(--vscode-editor-foreground);
+  font-weight: 600;
+}
+
+/* Raw Source pane */
+#ag-source-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--vscode-editor-background);
+}
+
+.ag-source-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  min-height: 34px;
+  border-bottom: 1px solid var(--vscode-editorWidget-border);
+  background: var(--vscode-editorWidget-background);
+  flex-shrink: 0;
+}
+
+.ag-bar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ag-source-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--vscode-editorWarning-foreground);
+  background: color-mix(in srgb, var(--vscode-editorWarning-foreground) 12%, var(--vscode-editor-background));
+  font-size: 12px;
+}
+
+#ag-source-editor {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+#ag-source-editor .cm-editor {
+  height: 100%;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground);
+  font-family: var(--vscode-editor-font-family);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+#ag-source-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+#ag-source-editor .cm-gutters {
+  background: var(--vscode-editorWidget-background);
+  color: var(--vscode-descriptionForeground);
+  border-right: 1px solid var(--vscode-editorWidget-border);
+}
+
+#ag-source-editor .cm-activeLine {
+  background: color-mix(in srgb, var(--vscode-editor-foreground) 5%, transparent);
+}
+
+#ag-source-editor .cm-content {
+  padding: 12px 14px;
+  caret-color: var(--vscode-editor-foreground);
+}
+
+#ag-source-editor .cm-cursor {
+  border-left-color: var(--vscode-editor-foreground);
+}
+
+#ag-source-editor .cm-selectionBackground {
+  background: var(--tm-fb-selection);
+}
+
+/* Slim bottom status bar */
+#ag-status-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 10px;
+  border-top: 1px solid var(--vscode-editorWidget-border);
+  background: var(--vscode-editorWidget-background);
+  color: var(--vscode-descriptionForeground);
+  font-size: 11.5px;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.ag-status-left,
+.ag-status-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ag-status-right {
+  flex-shrink: 0;
+}
+
+.ag-status-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ag-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--vscode-descriptionForeground);
+}
+
+.ag-dot[data-phase='saved'] {
+  background: #22c55e;
+}
+.ag-dot[data-phase='merged'] {
+  background: #38bdf8;
+}
+.ag-dot[data-phase='dirty'],
+.ag-dot[data-phase='saving'] {
+  background: #f59e0b;
+}
+.ag-dot[data-phase='conflict'],
+.ag-dot[data-phase='error'] {
+  background: #ef4444;
+}
+
+.ag-meta-tag {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  border: 1px solid var(--vscode-editorWidget-border);
+  color: var(--vscode-descriptionForeground);
+}
+
+.ag-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--vscode-editor-foreground);
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ag-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--vscode-editor-foreground) 10%, transparent);
+}
+
+.ag-btn:focus-visible {
+  outline: 1.5px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.ag-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ag-btn[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vscode-editor-foreground) 14%, transparent);
+  border-color: var(--vscode-editorWidget-border);
+  font-weight: 600;
+}
+
+.ag-btn-primary {
+  background: var(--tm-fb-button-bg);
+  color: var(--tm-fb-button-fg);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.ag-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tm-fb-button-bg) 88%, #ffffff);
+}
+
+.ag-btn-subtle {
+  border-color: var(--vscode-editorWidget-border);
+  background: var(--vscode-editor-background);
+}
+
+.ag-btn-icon {
+  padding: 0 5px;
+}
+
+.ag-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--tm-fb-button-bg);
+  color: var(--tm-fb-button-fg);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.ag-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.ag-toggle input {
+  margin: 0;
+  cursor: pointer;
+}
+
+/* Inline comment drawer (opens upward from bottom bar) */
+#ag-comment-drawer {
+  position: absolute;
+  right: 10px;
+  bottom: 34px;
+  z-index: 30;
+  width: min(400px, calc(100vw - 20px));
+  max-height: min(360px, 60vh);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--vscode-editorWidget-border);
+  background: var(--vscode-editorWidget-background);
+  color: var(--vscode-editor-foreground);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.32);
+  font-size: 12px;
+}
+
+.ag-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ag-drawer-quote {
+  margin: 0;
+  padding: 6px 8px;
+  border-left: 3px solid var(--vscode-focusBorder);
+  border-radius: 0 4px 4px 0;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-descriptionForeground);
+  font-family: var(--vscode-editor-font-family);
+  font-size: 11px;
+  max-height: 76px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ag-drawer-input {
+  width: 100%;
+  min-height: 56px;
+  resize: vertical;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--vscode-editorWidget-border);
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground);
+  font-family: inherit;
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+.ag-drawer-input:focus {
+  outline: 1.5px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.ag-drawer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ag-comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+  max-height: 130px;
+  padding-top: 6px;
+  border-top: 1px solid var(--vscode-editorWidget-border);
+}
+
+.ag-comment-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: var(--vscode-editor-background);
+  border: 1px solid var(--vscode-editorWidget-border);
+  font-size: 11.5px;
+}
+
+.ag-comment-body {
+  min-width: 0;
+  flex: 1 1 auto;
+  word-break: break-word;
+}
+
+.ag-comment-meta {
+  color: var(--vscode-descriptionForeground);
+  font-size: 10.5px;
+  font-family: var(--vscode-editor-font-family);
+}
+
+@media (max-width: 460px) {
+  .ag-comment-label {
+    display: none;
+  }
+}
+
+.ag-hidden {
+  display: none !important;
+}

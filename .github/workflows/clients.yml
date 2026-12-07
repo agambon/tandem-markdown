@@ -1,0 +1,187 @@
+# Builds, tests, and packages non-VS-Code client adapters without affecting publish.yml.
+# Tag releases with `antigravity-vX.Y.Z` or `claude-desktop-vX.Y.Z` to verify versions and upload archives.
+# Note: Do not create a GitHub Release for client tags without first guarding publish.yml,
+# which deploys the VS Code extension on release events.
+name: Clients
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'antigravity-v*'
+      - 'claude-desktop-v*'
+    paths:
+      - 'clients/**'
+      - 'src/core/**'
+      - 'src/panel/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'LICENSE'
+      - 'icon.svg'
+      - 'icon.png'
+      - 'tsconfig.json'
+      - '.nvmrc'
+      - '.prettierrc.json'
+      - '.github/workflows/clients.yml'
+  pull_request:
+    paths:
+      - 'clients/**'
+      - 'src/core/**'
+      - 'src/panel/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'LICENSE'
+      - 'icon.svg'
+      - 'icon.png'
+      - 'tsconfig.json'
+      - '.nvmrc'
+      - '.prettierrc.json'
+      - '.github/workflows/clients.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clients-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  antigravity-app:
+    name: Antigravity App MCP plugin
+    if: ${{ !startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/tags/antigravity-v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            clients/antigravity-app/package-lock.json
+      - name: Guard against local file dependencies or linked lockfile entries
+        run: |
+          node -e "
+            const fs = require('fs');
+            for (const dir of ['clients/antigravity-app', 'clients/claude-desktop']) {
+              const pkg = JSON.parse(fs.readFileSync(dir + '/package.json', 'utf8'));
+              for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+                for (const [k, v] of Object.entries(pkg[field] || {})) {
+                  if (typeof v === 'string' && v.startsWith('file:')) {
+                    console.error('Disallowed file: dependency in ' + dir + '/package.json: ' + k + '=' + v);
+                    process.exit(1);
+                  }
+                }
+              }
+              const lock = JSON.parse(fs.readFileSync(dir + '/package-lock.json', 'utf8'));
+              for (const [p, entry] of Object.entries(lock.packages || {})) {
+                if (entry && entry.link === true) {
+                  console.error('Disallowed linked package in ' + dir + '/package-lock.json: ' + p);
+                  process.exit(1);
+                }
+                if (entry && typeof entry.resolved === 'string' && entry.resolved.startsWith('file:')) {
+                  console.error('Disallowed file: resolved entry in ' + dir + '/package-lock.json: ' + p);
+                  process.exit(1);
+                }
+              }
+            }
+          "
+      - run: npm ci
+      - run: npm --prefix clients/antigravity-app ci
+      - name: Check Prettier formatting in clients/
+        run: npx prettier --check --ignore-path clients/.prettierignore "clients/**/*.{ts,mjs,js,css,json}"
+      - name: Verify antigravity tag matches manifest versions
+        if: startsWith(github.ref, 'refs/tags/antigravity-v')
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PKG_VER=$(node -p "require('./clients/antigravity-app/package.json').version")
+          PLUGIN_VER=$(node -p "require('./clients/antigravity-app/plugin.json').version")
+          if [ "$PKG_VER" != "$PLUGIN_VER" ]; then
+            echo "package.json ($PKG_VER) does not match plugin.json ($PLUGIN_VER)." >&2
+            exit 1
+          fi
+          if [ "$TAG" != "antigravity-v$PLUGIN_VER" ]; then
+            echo "Tag '$TAG' does not match version 'antigravity-v$PLUGIN_VER'." >&2
+            exit 1
+          fi
+      - run: npm --prefix clients/antigravity-app run check
+      - name: Package plugin zip
+        run: |
+          VER=$(node -p "require('./clients/antigravity-app/plugin.json').version")
+          ZIP="tandem-markdown-antigravity-${VER}.zip"
+          (cd dist/antigravity-app && zip -qr "../../${ZIP}" .)
+          ls -lh "${ZIP}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tandem-markdown-antigravity
+          path: 'tandem-markdown-antigravity-*.zip'
+          if-no-files-found: error
+
+  claude-desktop:
+    name: Claude Desktop MCPB extension
+    if: ${{ !startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/tags/claude-desktop-v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            clients/claude-desktop/package-lock.json
+      - name: Guard against local file dependencies or linked lockfile entries
+        run: |
+          node -e "
+            const fs = require('fs');
+            const dir = 'clients/claude-desktop';
+            const pkg = JSON.parse(fs.readFileSync(dir + '/package.json', 'utf8'));
+            for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+              for (const [k, v] of Object.entries(pkg[field] || {})) {
+                if (typeof v === 'string' && v.startsWith('file:')) {
+                  console.error('Disallowed file: dependency in ' + dir + '/package.json: ' + k + '=' + v);
+                  process.exit(1);
+                }
+              }
+            }
+            const lock = JSON.parse(fs.readFileSync(dir + '/package-lock.json', 'utf8'));
+            for (const [p, entry] of Object.entries(lock.packages || {})) {
+              if (entry && entry.link === true) {
+                console.error('Disallowed linked package in ' + dir + '/package-lock.json: ' + p);
+                process.exit(1);
+              }
+              if (entry && typeof entry.resolved === 'string' && entry.resolved.startsWith('file:')) {
+                console.error('Disallowed file: resolved entry in ' + dir + '/package-lock.json: ' + p);
+                process.exit(1);
+              }
+            }
+          "
+      - run: npm ci
+      - run: npm --prefix clients/claude-desktop ci
+      - name: Check Prettier formatting in clients/claude-desktop
+        run: npx prettier --check --ignore-path clients/.prettierignore "clients/claude-desktop/**/*.{ts,mjs,js,css,json}"
+      - name: Verify claude-desktop tag matches manifest versions
+        if: startsWith(github.ref, 'refs/tags/claude-desktop-v')
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PKG_VER=$(node -p "require('./clients/claude-desktop/package.json').version")
+          MANIFEST_VER=$(node -p "require('./clients/claude-desktop/manifest.json').version")
+          if [ "$PKG_VER" != "$MANIFEST_VER" ]; then
+            echo "package.json ($PKG_VER) does not match manifest.json ($MANIFEST_VER)." >&2
+            exit 1
+          fi
+          if [ "$TAG" != "claude-desktop-v$MANIFEST_VER" ]; then
+            echo "Tag '$TAG' does not match version 'claude-desktop-v$MANIFEST_VER'." >&2
+            exit 1
+          fi
+      - run: npm --prefix clients/claude-desktop run check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tandem-markdown-claude-desktop
+          path: 'dist/tandem-markdown-claude-desktop-*.mcpb'
+          if-no-files-found: error

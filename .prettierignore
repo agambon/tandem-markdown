@@ -5,3 +5,7 @@
 test/**/fixtures/
 itest/fixtures/
 harness/samples/
+
+# Keep client adapters isolated so formatting slips cannot block publish.yml.
+# Clients are checked separately with --ignore-path clients/.prettierignore in clients.yml.
+clients/

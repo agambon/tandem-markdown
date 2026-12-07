@@ -1,0 +1,66 @@
+{
+  "manifest_version": "0.3",
+  "name": "tandem-markdown",
+  "display_name": "Tandem Markdown",
+  "version": "0.1.0",
+  "description": "Live WYSIWYG Markdown editor inside Claude Desktop with 3-way merging of concurrent edits, Raw Source mode, and local images.",
+  "long_description": "Edit local Markdown notes directly inside Claude Desktop conversations using Tandem Markdown's CodeMirror 6 editor and 3-way merge engine. Claude can edit the same file on disk while you type: non-overlapping changes merge automatically, and overlapping changes pause auto-save with inline conflict controls.",
+  "author": {
+    "name": "Fort Whimsy LLC",
+    "url": "https://fortwhimsy.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/agambon/tandem-markdown.git"
+  },
+  "homepage": "https://github.com/agambon/tandem-markdown#readme",
+  "documentation": "https://github.com/agambon/tandem-markdown#readme",
+  "support": "https://github.com/agambon/tandem-markdown/issues",
+  "icon": "icon.png",
+  "license": "MIT",
+  "keywords": ["markdown", "editor", "wysiwyg", "notes", "merge", "mcp-apps", "tables"],
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.cjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.cjs", "${user_config.allowed_directories}"],
+      "env": {
+        "TANDEM_READ_ONLY": "${user_config.read_only}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "open_markdown",
+      "description": "Open a local Markdown file (within your allowed folders) in the interactive Tandem Markdown WYSIWYG editor."
+    },
+    {
+      "name": "list_markdown_files",
+      "description": "List Markdown files inside your configured allowed folders."
+    }
+  ],
+  "user_config": {
+    "allowed_directories": {
+      "type": "directory",
+      "title": "Allowed Folders",
+      "description": "Local folders that Tandem Markdown is permitted to read and edit.",
+      "multiple": true,
+      "required": true,
+      "default": ["${DOCUMENTS}"]
+    },
+    "read_only": {
+      "type": "boolean",
+      "title": "Read-Only Mode",
+      "description": "When enabled, files open for reading only and all saves are blocked by the local server.",
+      "default": false
+    }
+  },
+  "compatibility": {
+    "claude_desktop": ">=0.10.0",
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "node": ">=20.0.0"
+    }
+  }
+}

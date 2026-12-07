@@ -1,0 +1,24 @@
+{
+  "name": "tandem-markdown-claude-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Claude Desktop MCPB (Desktop Extension) adapter for Tandem Markdown.",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:production": "node build.mjs --production",
+    "typecheck": "node ../../node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit",
+    "test": "node ../../node_modules/vitest/vitest.mjs run --config vitest.config.ts",
+    "validate": "npx mcpb validate ../../dist/claude-desktop/manifest.json",
+    "check": "npm run typecheck && npm run test && npm run build:production && npm run validate"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2"
+  }
+}

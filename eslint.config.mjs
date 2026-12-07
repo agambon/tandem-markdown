@@ -18,7 +18,7 @@ function forbid(packages, folders, more = []) {
   ];
 }
 
-const OUTSIDE_SRC = ['test', 'harness', 'itest'];
+const OUTSIDE_SRC = ['test', 'harness', 'itest', 'clients'];
 
 /** The one file through which HTML from a document reaches the panel's page. */
 const DOOR = 'src/panel/html/door.ts';
@@ -87,7 +87,7 @@ const importOrder = {
 };
 
 export default defineConfig(
-  globalIgnores(['dist/', 'out/', '.vscode-test/', 'test/**/fixtures/', 'itest/fixtures/']),
+  globalIgnores(['dist/', 'out/', '.vscode-test/', 'test/**/fixtures/', 'itest/fixtures/', 'clients/']),
   {
     files: ['**/*.ts'],
     languageOptions: {
