@@ -4,7 +4,7 @@ Interactive WYSIWYG Markdown editor inside **Claude Desktop** conversations via 
 
 ## Install in Claude Desktop
 
-1. Download or build `tandem-markdown-claude-desktop-<version>.mcpb`.
+1. Download `tandem-markdown-claude-desktop-0.1.0.mcpb` from the [GitHub Release](https://github.com/agambon/tandem-markdown/releases/tag/claude-desktop-v0.1.0) (or build from source below).
 2. Open **Claude Desktop > Settings > Desktop app**, click **Manage** next to **Extensions**, open **Advanced settings**, and click **Install Extension...** to pick the `.mcpb` file *(on older builds, go directly to **Settings > Extensions** and drag and drop the file)*.
 3. Keep the default **Documents** folder or choose your own **Allowed Folders** (plus optional **Read-Only Mode**).
 4. Ask Claude to open a note, for example: *"Open `notes/roadmap.md` in Tandem Markdown."*

@@ -2,6 +2,16 @@
 
 Live WYSIWYG Markdown editor in the Antigravity App side panel (`v2.34.0+`), powered by the shared `src/core` merge engine and `src/panel` CodeMirror 6 editor from [Tandem Markdown](https://github.com/agambon/tandem-markdown).
 
+## Install
+
+Install the prebuilt plugin directly with the Antigravity CLI:
+
+```bash
+agy plugin install https://github.com/agambon/tandem-markdown-antigravity
+```
+
+Or clone or download the [prebuilt plugin repository](https://github.com/agambon/tandem-markdown-antigravity) into `~/.gemini/config/plugins/tandem-markdown/` and reload Antigravity App.
+
 ## Features
 
 - **Three views in one tab:** Rich Editor (WYSIWYG), Rich View (read-only formatted reading), and Raw Source (syntax-highlighted Markdown).

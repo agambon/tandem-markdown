@@ -12,7 +12,7 @@ Needs VS Code 1.120 or later, on the desktop. This preview release is built for 
 
 ## Getting started
 
-1. Install Tandem Markdown from the Visual Studio Code Marketplace, or run `code --install-extension fortwhimsy.tandem-markdown`.
+1. Install Tandem Markdown from the [Visual Studio Code Marketplace](https://marketplace.visualstudio.com/items?itemName=fortwhimsy.tandem-markdown), or run `code --install-extension fortwhimsy.tandem-markdown`.
 2. Open a markdown file. It opens in Source.
 3. Press `Alt+M` (`Ctrl+Cmd+M` on a Mac) to switch to the Rich editor, again for the Rich view, and again to go back to Source.
 4. To open markdown files in the Rich editor every time, run "Tandem Markdown: Use Tandem Markdown by Default" from the Command Palette. It says what it will change in your settings before it changes anything, and "Tandem Markdown: Use Source by Default" changes it back.
@@ -83,6 +83,13 @@ If a tab ever seems to show something other than your note, "Tandem Markdown: Ve
 - If you make it your default editor for markdown, a search result or a link to a line opens the note where you last left it, not at that line, because VS Code doesn't yet tell an extension's editor which line was asked for.
 - It has no export and no spell checker of its own. A spell-check extension's underlines show in the Rich editor and the Rich view, Tandem Markdown's two WYSIWYG views.
 - Uninstalling it brings VS Code's save question back, but leaves the settings that "Use Tandem Markdown by Default" wrote, so run "Use Source by Default" before you uninstall.
+
+## Other clients
+
+The same merge core and CodeMirror editor also ship as local MCP App plugins (zero cloud hosting, zero telemetry):
+
+- **Google Antigravity App:** Install the prebuilt plugin directly with `agy plugin install https://github.com/agambon/tandem-markdown-antigravity` ([Antigravity setup guide and limits](https://github.com/agambon/tandem-markdown/blob/main/clients/antigravity-app/README.md)).
+- **Claude Desktop (Chat tab):** Download `tandem-markdown-claude-desktop-0.1.0.mcpb` from the [Claude Desktop v0.1.0 release](https://github.com/agambon/tandem-markdown/releases/tag/claude-desktop-v0.1.0) and install it under **Settings > Desktop app > Extensions (Manage) > Advanced settings > Install Extension...** ([Claude Desktop setup guide and limits](https://github.com/agambon/tandem-markdown/blob/main/clients/claude-desktop/README.md)). Works in the **Chat** tab only; Claude Desktop's **Code** tab does not load `.mcpb` extensions or wire the iframe tool-call IPC bridge.
 
 ## More
 
