@@ -161,8 +161,14 @@ const MAX_TOP_CLEARANCE_SHARE = 0.35;
 /** Maximum share of a narrow or short container reserved at a single bottom or side edge. */
 const MAX_EDGE_MARGIN_SHARE = 0.25;
 
+interface PendingSearchScroll {
+  from: number;
+  to: number;
+  effect: StateEffect<unknown>;
+}
+
 /** The match range that the next CodeMirror scroll pass should land on, keyed per editor view. */
-const pendingSearchScroll = new WeakMap<EditorView, { from: number; to: number }>();
+const pendingSearchScroll = new WeakMap<EditorView, PendingSearchScroll>();
 
 /** Top inset inside `view.scrollDOM` that keeps a match clear of the floating find panel. */
 function topClearance(view: EditorView, scrollerRect: DOMRect, viewHeight: number): number {
@@ -177,31 +183,39 @@ function topClearance(view: EditorView, scrollerRect: DOMRect, viewHeight: numbe
   return Math.min(clear, Math.max(SCROLL_MARGIN_PX, viewHeight * MAX_TOP_CLEARANCE_SHARE));
 }
 
+/**
+ * Requests a CodeMirror scroll to `range` and records it for `scrollSearchMatch`. Layout is
+ * never read here: calling `coordsAtPos` while building a transaction flushes `view.measure()`
+ * synchronously, firing any earlier scroll target and clearing the pending entry before this
+ * effect runs.
+ */
 function scrollToMatch(range: SelectionRange, view: EditorView): StateEffect<unknown> {
-  pendingSearchScroll.set(view, { from: range.from, to: range.to });
-  let onScreen = false;
-  let topMargin = SCROLL_MARGIN_PX;
-  try {
-    const scroller = view.scrollDOM;
-    const rect = scroller.getBoundingClientRect();
-    const scaleY = view.scaleY || 1;
-    const viewHeight = scroller.clientHeight * scaleY;
-    topMargin = topClearance(view, rect, viewHeight);
-    const start = view.coordsAtPos(range.from, 1);
-    const end = range.empty ? start : view.coordsAtPos(range.to, -1);
-    if (start && end) {
-      const top = Math.min(start.top, end.top);
-      const bottom = Math.max(start.bottom, end.bottom);
-      onScreen = top >= rect.top + topMargin && bottom <= rect.top + viewHeight - SCROLL_MARGIN_PX;
-    }
-  } catch {
-    onScreen = false;
-  }
-  return EditorView.scrollIntoView(
-    range,
-    onScreen ? { y: 'nearest', yMargin: Math.round(topMargin) } : { y: 'center' },
-  );
+  const effect = EditorView.scrollIntoView(range, { y: 'center' });
+  pendingSearchScroll.set(view, { from: range.from, to: range.to, effect });
+  return effect;
 }
+
+/** Keeps a pending search scroll range mapped through concurrent edits and clears it on unrelated scrolls. */
+const syncPendingSearchScroll = EditorView.updateListener.of((update) => {
+  const pending = pendingSearchScroll.get(update.view);
+  if (!pending) return;
+  let from = pending.from;
+  let to = pending.to;
+  let changed = false;
+  for (const tr of update.transactions) {
+    if (tr.effects.includes(pending.effect)) continue;
+    if (tr.scrollIntoView) {
+      pendingSearchScroll.delete(update.view);
+      return;
+    }
+    if (tr.docChanged) {
+      from = tr.changes.mapPos(from, 1);
+      to = Math.max(from, tr.changes.mapPos(to, -1));
+      changed = true;
+    }
+  }
+  if (changed) pendingSearchScroll.set(update.view, { from, to, effect: pending.effect });
+});
 
 /** Rendered DOM spans for the current match belonging to `view`, or the near-match marker if hidden. */
 function renderedMatchElements(view: EditorView): HTMLElement[] {
@@ -541,8 +555,7 @@ class FindPanel implements Panel {
   private flip(name: ToggleName): void {
     const change: Partial<Record<ToggleName, boolean>> = {};
     change[name] = !this.query[name];
-    this.commit(withQuery(this.query, change));
-    this.searchFromSelection();
+    this.applyQuery(withQuery(this.query, change));
   }
 
   /** Sends a new query to the state when it differs. `update` then takes it in and counts. */
@@ -553,21 +566,28 @@ class FindPanel implements Panel {
 
   /** Typing in the find field: search again and move to the first match from the selection's start. */
   private typedSearch(): void {
-    this.commit(withQuery(this.query, { search: this.findField.value }));
-    this.searchFromSelection();
+    this.applyQuery(withQuery(this.query, { search: this.findField.value }));
   }
 
-  private searchFromSelection(): void {
+  /** Updates the query and moves to the first match from the selection's start in one transaction. */
+  private applyQuery(query: SearchQuery): void {
     const { state } = this.view;
-    const match = matchFrom(state, this.query, state.selection.main.from);
-    if (!match) return;
+    const effects: StateEffect<unknown>[] = [];
+    if (!query.eq(this.query)) effects.push(setSearchQuery.of(query));
+    const match = matchFrom(state, query, state.selection.main.from);
+    if (!match) {
+      if (effects.length > 0) this.view.dispatch({ effects });
+      return;
+    }
     const main = state.selection.main;
     if (state.selection.ranges.length === 1 && main.from === match.from && main.to === match.to) {
-      this.view.dispatch({ effects: scrollToMatch(main, this.view) });
+      effects.push(scrollToMatch(main, this.view));
+      this.view.dispatch({ effects, userEvent: 'select.search' });
       return;
     }
     const selection = EditorSelection.single(match.from, match.to);
-    this.view.dispatch({ selection, effects: scrollToMatch(selection.main, this.view), userEvent: 'select.search' });
+    effects.push(scrollToMatch(selection.main, this.view));
+    this.view.dispatch({ selection, effects, userEvent: 'select.search' });
   }
 
   /** Next (1) or previous (-1) match. CodeMirror selects the field's text after a step; put the caret back. */
@@ -941,6 +961,7 @@ export const search: Feature = {
   id: 'search',
   extension: (): Extension => [
     searchState({ top: true, literal: true, createPanel: (view) => new FindPanel(view), scrollToMatch }),
+    syncPendingSearchScroll,
     scrollSearchMatch,
     replaceOpenField,
     // Above the base keymap, whose Escape collapses the selection (the match) and would win.

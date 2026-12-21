@@ -389,6 +389,71 @@ try {
     }
   });
 
+  await check('Find scrolls matches inside a tall table under rapid same-frame typing', async () => {
+    const rows = [
+      '# Table search',
+      '',
+      '| Col1 | Col2 | Col3 | Col4 | Col5 | Col6 | Col7 |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
+    ];
+    for (let i = 1; i <= 40; i++) {
+      rows.push(
+        `| \`id_${i}_item\` | \`service_${i}\` | \`endpoint_${i}\` | \`status_ok\` | \`team_${i}\` | \`region_us\` | \`${i % 8 === 0 ? 'lantern_cell' : 'plain_cell'}_${i}\` |`,
+      );
+    }
+    const wide = await pages.lab('?sample=long.md&mode=view', { viewport: { width: 1280, height: 900 } });
+    try {
+      await reset(wide, rows.join('\n'), 'view');
+      await openFind(wide);
+      // Dispatch every keystroke inside one animation frame so consecutive search updates coalesce.
+      await wide.evaluate(() => {
+        const input = document.querySelector('.tm-find-field');
+        const word = 'lantern_cell';
+        for (let i = 1; i <= word.length; i++) {
+          input.value = word.slice(0, i);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+      await frames(wide, 4);
+      const checkVisible = async (label) => {
+        const pos = await wide.evaluate(() => {
+          const scroller = document.querySelector('.cm-scroller');
+          const sRect = scroller.getBoundingClientRect();
+          const fRect = document.querySelector('.tm-find')?.getBoundingClientRect();
+          const el = document.querySelector('.cm-searchMatch-selected');
+          if (!el) return { found: false };
+          const r = el.getBoundingClientRect();
+          const tScroll = el.closest('.tm-table-scroll');
+          const tRect = tScroll ? tScroll.getBoundingClientRect() : sRect;
+          return {
+            found: true,
+            inV: r.top >= sRect.top - 1 && r.bottom <= sRect.bottom + 1,
+            inH: r.left >= tRect.left - 1 && r.right <= tRect.right + 1,
+            clearOfFind: !fRect || r.top >= fRect.bottom - 1 || r.right <= fRect.left || r.left >= fRect.right,
+            mRect: { top: Math.round(r.top), bottom: Math.round(r.bottom) },
+            sRect: { top: Math.round(sRect.top), bottom: Math.round(sRect.bottom) },
+          };
+        });
+        expect(pos.found, `${label}: match span not rendered`);
+        expect(pos.inV, `${label}: match outside vertical viewport (${JSON.stringify(pos)})`);
+        expect(pos.inH, `${label}: match clipped horizontally in table (${JSON.stringify(pos)})`);
+        expect(pos.clearOfFind, `${label}: match hidden behind find bar (${JSON.stringify(pos)})`);
+      };
+      await checkVisible('same-frame typing');
+      // Step twice inside the same frame to verify rapid Enter presses stay on the target match.
+      await wide.evaluate(() => {
+        const input = document.querySelector('.tm-find-field');
+        for (let i = 0; i < 2; i++) {
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        }
+      });
+      await frames(wide, 4);
+      await checkVisible('same-frame double Enter');
+    } finally {
+      await wide.close();
+    }
+  });
+
   await check('Find unfolds folded heading sections and scrolls the match into view in Rich view', async () => {
     const parts = ['# Folded doc', ''];
     for (let i = 1; i <= 4; i++) {

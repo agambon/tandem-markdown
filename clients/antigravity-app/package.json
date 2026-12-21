@@ -1,6 +1,6 @@
 {
   "name": "tandem-markdown-antigravity-app",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Antigravity App MCP App plugin adapter for Tandem Markdown.",

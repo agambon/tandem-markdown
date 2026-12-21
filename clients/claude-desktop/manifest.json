@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "tandem-markdown",
   "display_name": "Tandem Markdown",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Live WYSIWYG Markdown editor inside Claude Desktop with 3-way merging of concurrent edits, Raw Source mode, and local images.",
   "long_description": "Edit local Markdown notes directly inside Claude Desktop conversations using Tandem Markdown's CodeMirror 6 editor and 3-way merge engine. Claude can edit the same file on disk while you type: non-overlapping changes merge automatically, and overlapping changes pause auto-save with inline conflict controls.",
   "author": {

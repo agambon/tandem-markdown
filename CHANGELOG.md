@@ -2,6 +2,12 @@
 
 All notable changes to Tandem Markdown are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.1.3 (2026-12-21)
+
+### Fixed
+
+- Prevented rapid same-frame typing or repeated Enter presses in Find from flushing an earlier scroll target and jumping to the bottom of tall rendered tables.
+
 ## 0.1.2 (2026-12-21)
 
 ### Fixed

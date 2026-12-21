@@ -81,7 +81,7 @@ export async function documentBecomes(page, want) {
 // ---------------------------------------------------------------------------
 // Opening the pages
 
-/** The size of a page a spec opens, unless the harness page's opener is given another `viewport`. */
+/** The size of a page a spec opens, unless an opener is given another `viewport`. */
 const VIEWPORT = { width: 1280, height: 900 };
 
 /** In the render lab: the policy reports the panel logged, as it does for a diagram's frame. */
@@ -106,8 +106,8 @@ export function pageOpener(browser, server, reports) {
      * The render lab (`lab.html` with `query`), once it is ready and has drawn its first lines:
      * CodeMirror draws a first guess of the viewport, then measures and draws the rest.
      */
-    async lab(query = '', { before } = {}) {
-      const page = await open('lab.html', query, { kept: loggedViolations }, before);
+    async lab(query = '', { before, viewport } = {}) {
+      const page = await open('lab.html', query, { kept: loggedViolations }, before, viewport);
       await page.waitForFunction(() => window.__lab !== undefined);
       await page.evaluate(() => window.__lab.ready);
       await page.waitForSelector('.cm-content .cm-line');
