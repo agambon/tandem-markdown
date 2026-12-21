@@ -332,6 +332,144 @@ try {
     }
   });
 
+  await check('Find scrolls matches inside a tall wide table into view in Rich view', async () => {
+    const rows = [
+      '# Table search',
+      '',
+      '| Col1 | Col2 | Col3 | Col4 | Col5 | Col6 | Col7 |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
+    ];
+    for (let i = 1; i <= 40; i++) {
+      rows.push(
+        `| \`id_${i}_item\` | \`service_${i}\` | \`endpoint_${i}\` | \`status_ok\` | \`team_${i}\` | \`region_us\` | \`${i % 8 === 0 ? 'lantern_cell' : 'plain_cell'}_${i}\` |`,
+      );
+    }
+    const narrow = await pages.lab('?sample=long.md&mode=view', { viewport: { width: 420, height: 700 } });
+    try {
+      await reset(narrow, rows.join('\n'), 'view');
+      await openFind(narrow);
+      await narrow.keyboard.type('lantern_cell');
+      await frames(narrow, 4);
+      for (let step = 0; step < 5; step++) {
+        if (step > 0) {
+          await narrow.keyboard.press('Enter');
+          await frames(narrow, 4);
+        }
+        const pos = await narrow.evaluate(() => {
+          const scroller = document.querySelector('.cm-scroller');
+          const sRect = scroller.getBoundingClientRect();
+          const fRect = document.querySelector('.tm-find')?.getBoundingClientRect();
+          const el = document.querySelector('.cm-searchMatch-selected');
+          if (!el) return { found: false };
+          const r = el.getBoundingClientRect();
+          const tScroll = el.closest('.tm-table-scroll');
+          const tRect = tScroll ? tScroll.getBoundingClientRect() : sRect;
+          return {
+            found: true,
+            inV: r.top >= sRect.top - 1 && r.bottom <= sRect.bottom + 1,
+            inH: r.left >= tRect.left - 1 && r.right <= tRect.right + 1,
+            clearOfFind: !fRect || r.top >= fRect.bottom - 1 || r.right <= fRect.left || r.left >= fRect.right,
+            mRect: {
+              top: Math.round(r.top),
+              bottom: Math.round(r.bottom),
+              left: Math.round(r.left),
+              right: Math.round(r.right),
+            },
+            sRect: { top: Math.round(sRect.top), bottom: Math.round(sRect.bottom) },
+            tRect: { left: Math.round(tRect.left), right: Math.round(tRect.right) },
+          };
+        });
+        expect(pos.found, `step ${step + 1}: match span not rendered`);
+        expect(pos.inV, `step ${step + 1}: match outside vertical viewport (${JSON.stringify(pos)})`);
+        expect(pos.inH, `step ${step + 1}: match clipped horizontally in table (${JSON.stringify(pos)})`);
+        expect(pos.clearOfFind, `step ${step + 1}: match hidden behind find bar (${JSON.stringify(pos)})`);
+      }
+    } finally {
+      await narrow.close();
+    }
+  });
+
+  await check('Find unfolds folded heading sections and scrolls the match into view in Rich view', async () => {
+    const parts = ['# Folded doc', ''];
+    for (let i = 1; i <= 4; i++) {
+      parts.push(`## Part ${i}`, '');
+      for (let j = 1; j <= 8; j++) parts.push(`Paragraph ${i}.${j}${j === 5 ? ' holds foldneedle' : ''}.`, '');
+    }
+    await reset(page, parts.join('\n'), 'view');
+    try {
+      await page.evaluate(() => {
+        for (const button of document.querySelectorAll('.tm-heading-fold')) button.click();
+      });
+      await frames(page, 3);
+      await openFind(page);
+      await page.keyboard.type('foldneedle');
+      await frames(page, 4);
+      for (let step = 0; step < 4; step++) {
+        if (step > 0) {
+          await page.keyboard.press('Enter');
+          await frames(page, 4);
+        }
+        const pos = await page.evaluate(() => {
+          const sRect = document.querySelector('.cm-scroller').getBoundingClientRect();
+          const el = document.querySelector('.cm-searchMatch-selected');
+          if (!el) return { found: false };
+          const r = el.getBoundingClientRect();
+          return { found: true, inV: r.top >= sRect.top - 1 && r.bottom <= sRect.bottom + 1 };
+        });
+        expect(
+          pos.found && pos.inV,
+          `step ${step + 1}: folded match was not unfolded into view (${JSON.stringify(pos)})`,
+        );
+      }
+    } finally {
+      await reset(page, sample);
+    }
+  });
+
+  await check('Find keeps scrolled matches below the floating find bar in a narrow pane', async () => {
+    const lines = Array.from({ length: 50 }, (_, i) => `Row ${i + 1} with findclear token at the end.`).join('\n\n');
+    const narrow = await pages.lab('?sample=long.md&mode=edit', { viewport: { width: 400, height: 700 } });
+    try {
+      await reset(narrow, lines, 'edit');
+      await narrow.evaluate(() => {
+        document.querySelector('.cm-scroller').scrollTop = 1200;
+      });
+      await frames(narrow, 3);
+      await narrow.locator('.cm-content').click({ position: { x: 40, y: 200 } });
+      await openFind(narrow);
+      await narrow.keyboard.type('findclear');
+      await frames(narrow, 4);
+      for (let step = 0; step < 8; step++) {
+        await narrow.keyboard.press('Shift+Enter');
+        await frames(narrow, 4);
+        const pos = await narrow.evaluate(() => {
+          const scroller = document.querySelector('.cm-scroller');
+          const sRect = scroller.getBoundingClientRect();
+          const fRect = document.querySelector('.tm-find')?.getBoundingClientRect();
+          const el = document.querySelector('.cm-searchMatch-selected');
+          if (!el) return { found: false };
+          const r = el.getBoundingClientRect();
+          const overlapsFind =
+            !!fRect && r.right > fRect.left && r.left < fRect.right && r.bottom > fRect.top && r.top < fRect.bottom;
+          return {
+            found: true,
+            scrollTop: Math.round(scroller.scrollTop),
+            inV: r.top >= sRect.top - 1 && r.bottom <= sRect.bottom + 1,
+            overlapsFind,
+            mTop: Math.round(r.top),
+            fBottom: fRect ? Math.round(fRect.bottom) : null,
+          };
+        });
+        expect(pos.found && pos.inV, `step ${step + 1}: match outside viewport (${JSON.stringify(pos)})`);
+        if (pos.scrollTop > 0) {
+          expect(!pos.overlapsFind, `step ${step + 1}: match covered by find bar (${JSON.stringify(pos)})`);
+        }
+      }
+    } finally {
+      await narrow.close();
+    }
+  });
+
   await check('revealHeading scrolls the heading to the top and puts the cursor at its text', async () => {
     if (!(await hasRunCommand(page)))
       throw new Skip('the lab has no __lab.runCommand, and nothing else on it runs revealHeading');

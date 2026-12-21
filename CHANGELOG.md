@@ -2,6 +2,14 @@
 
 All notable changes to Tandem Markdown are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.1.2 (2026-12-21)
+
+### Fixed
+
+- Find now scrolls directly to the highlighted match inside rendered tables in Rich view (both vertically across tall tables and horizontally inside wide tables).
+- Find now automatically unfolds folded heading sections in Rich view when stepping to a match inside them.
+- Find now keeps scrolled matches clear below the floating Find bar in narrow panes, and supports `F3` / `Shift+F3` when focus is back in the editor.
+
 ## 0.1.1 (2026-11-25)
 
 ### Documentation

@@ -45,15 +45,17 @@ export function resolveHostShortcut(
 
   if (keyMatches(event, HOST_KEYS.save, context.mac)) return { kind: 'save' };
   if (context.canComment && keyMatches(event, HOST_KEYS.comment, context.mac)) return { kind: 'comment' };
-  if (context.inSource || context.inInput) return null;
+  if (context.inSource) return null;
+
+  if (keyMatches(event, COMMAND_KEYS.find, context.mac)) return { kind: 'command', id: 'find' };
+  if (context.inEditMode && !context.readOnly && keyMatches(event, HOST_KEYS.replace, context.mac)) {
+    return { kind: 'command', id: 'replace' };
+  }
+  if (context.inInput) return null;
 
   if (keyMatches(event, HOST_KEYS.undo, context.mac)) return { kind: 'undo' };
   if (keyMatches(event, HOST_KEYS.redo, context.mac) || keyMatches(event, HOST_KEYS.redoAlt, context.mac)) {
     return { kind: 'redo' };
-  }
-  if (keyMatches(event, COMMAND_KEYS.find, context.mac)) return { kind: 'command', id: 'find' };
-  if (!context.readOnly && keyMatches(event, HOST_KEYS.replace, context.mac)) {
-    return { kind: 'command', id: 'replace' };
   }
   if (!context.inEditMode || context.readOnly) return null;
 

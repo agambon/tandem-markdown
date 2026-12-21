@@ -94,11 +94,12 @@ export const foldedHeadings = StateField.define<ReadonlySet<number>>({
   },
 });
 
-/** Auto-unfolds any section whose folded body a selection lands inside (Rich editor). */
+/** Auto-unfolds any section whose folded body a selection lands inside (Rich editor, or Find in Rich view). */
 const autoUnfoldOnSelection = EditorState.transactionExtender.of((tr: Transaction) => {
   if (!tr.selection) return null;
   const startFolded = tr.startState.field(foldedHeadings, false);
-  if (!startFolded || startFolded.size === 0 || getMode(tr.startState) !== 'edit') return null;
+  if (!startFolded || startFolded.size === 0) return null;
+  if (getMode(tr.startState) !== 'edit' && !tr.isUserEvent('select.search')) return null;
   const doc = tr.newDoc;
   const hits: number[] = [];
   for (const rawPos of startFolded) {

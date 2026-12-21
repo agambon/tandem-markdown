@@ -149,21 +149,184 @@ function replaceShowing(state: EditorState): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Scrolling to a match: the nearest edge when it is already on screen, the middle otherwise
-// (as VS Code does)
+// Scrolling to a match: center off-screen matches in the clear area below the find bar, and
+// nudge matches that are already on screen only when clipped by the find bar or an edge.
+
+/** Breathing room kept between a scrolled match and the bottom or horizontal edges of the scroll area. */
+const SCROLL_MARGIN_PX = 24;
+/** Clearance kept below the floating find panel so a scrolled match is not covered by it. */
+const FIND_BAR_CLEARANCE_PX = 12;
+/** Maximum share of a short pane height reserved at the top for the floating find panel. */
+const MAX_TOP_CLEARANCE_SHARE = 0.35;
+/** Maximum share of a narrow or short container reserved at a single bottom or side edge. */
+const MAX_EDGE_MARGIN_SHARE = 0.25;
+
+/** The match range that the next CodeMirror scroll pass should land on, keyed per editor view. */
+const pendingSearchScroll = new WeakMap<EditorView, { from: number; to: number }>();
+
+/** Top inset inside `view.scrollDOM` that keeps a match clear of the floating find panel. */
+function topClearance(view: EditorView, scrollerRect: DOMRect, viewHeight: number): number {
+  let clear = SCROLL_MARGIN_PX;
+  const panel = panels.get(view)?.dom;
+  if (panel?.isConnected) {
+    const findRect = panel.getBoundingClientRect();
+    if (findRect.bottom > scrollerRect.top) {
+      clear = Math.max(clear, findRect.bottom - scrollerRect.top + FIND_BAR_CLEARANCE_PX);
+    }
+  }
+  return Math.min(clear, Math.max(SCROLL_MARGIN_PX, viewHeight * MAX_TOP_CLEARANCE_SHARE));
+}
 
 function scrollToMatch(range: SelectionRange, view: EditorView): StateEffect<unknown> {
+  pendingSearchScroll.set(view, { from: range.from, to: range.to });
   let onScreen = false;
+  let topMargin = SCROLL_MARGIN_PX;
   try {
-    const rect = view.scrollDOM.getBoundingClientRect();
-    const top = view.documentTop + view.lineBlockAt(range.from).top;
-    const bottom = view.documentTop + view.lineBlockAt(range.to).bottom;
-    onScreen = top >= rect.top && bottom <= rect.bottom;
+    const scroller = view.scrollDOM;
+    const rect = scroller.getBoundingClientRect();
+    const scaleY = view.scaleY || 1;
+    const viewHeight = scroller.clientHeight * scaleY;
+    topMargin = topClearance(view, rect, viewHeight);
+    const start = view.coordsAtPos(range.from, 1);
+    const end = range.empty ? start : view.coordsAtPos(range.to, -1);
+    if (start && end) {
+      const top = Math.min(start.top, end.top);
+      const bottom = Math.max(start.bottom, end.bottom);
+      onScreen = top >= rect.top + topMargin && bottom <= rect.top + viewHeight - SCROLL_MARGIN_PX;
+    }
   } catch {
     onScreen = false;
   }
-  return EditorView.scrollIntoView(range, onScreen ? { y: 'nearest', yMargin: 24 } : { y: 'center' });
+  return EditorView.scrollIntoView(
+    range,
+    onScreen ? { y: 'nearest', yMargin: Math.round(topMargin) } : { y: 'center' },
+  );
 }
+
+/** Rendered DOM spans for the current match belonging to `view`, or the near-match marker if hidden. */
+function renderedMatchElements(view: EditorView): HTMLElement[] {
+  const own = (selector: string): HTMLElement[] =>
+    [...view.contentDOM.querySelectorAll<HTMLElement>(selector)].filter((el) => el.closest('.cm-editor') === view.dom);
+  const selected = own('.cm-searchMatch-selected');
+  return selected.length > 0 ? selected : own(`.${NEAR_CLASS}`);
+}
+
+/** Bounding rectangle covering every visible fragment in `elements`, or null when none have layout boxes. */
+function unionRect(
+  elements: readonly HTMLElement[],
+): { top: number; bottom: number; left: number; right: number } | null {
+  let top = Infinity;
+  let bottom = -Infinity;
+  let left = Infinity;
+  let right = -Infinity;
+  for (const el of elements) {
+    const rects = el.getClientRects();
+    if (rects.length === 0) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      top = Math.min(top, r.top);
+      bottom = Math.max(bottom, r.bottom);
+      left = Math.min(left, r.left);
+      right = Math.max(right, r.right);
+      continue;
+    }
+    for (const r of rects) {
+      if (r.width === 0 && r.height === 0) continue;
+      top = Math.min(top, r.top);
+      bottom = Math.max(bottom, r.bottom);
+      left = Math.min(left, r.left);
+      right = Math.max(right, r.right);
+    }
+  }
+  return top <= bottom ? { top, bottom, left, right } : null;
+}
+
+/**
+ * Scrolls the rendered match span into the unobstructed scroll area (including inside rendered
+ * table widgets and sideways-scrolling table wrappers) once CodeMirror has mounted the target
+ * range in the viewport. Returns false when no match span exists so CodeMirror's default block
+ * scroll handles non-text widgets such as hidden front matter.
+ */
+const scrollSearchMatch = EditorView.scrollHandler.of((view, range) => {
+  const pending = pendingSearchScroll.get(view);
+  if (!pending) return false;
+  pendingSearchScroll.delete(view);
+  if (pending.from !== range.from || pending.to !== range.to) return false;
+
+  const elements = renderedMatchElements(view);
+  if (elements.length === 0) return false;
+
+  // Scroll a sideways-overflowing table wrapper first so subsequent rects reflect its new position.
+  const first = elements[0]!;
+  const tableScroll = first.closest<HTMLElement>('.tm-table-scroll');
+  const scaleX = view.scaleX || 1;
+  const scaleY = view.scaleY || 1;
+  if (tableScroll && tableScroll.scrollWidth > tableScroll.clientWidth) {
+    const box = unionRect(elements);
+    if (box) {
+      const tRect = tableScroll.getBoundingClientRect();
+      const tLeft = tRect.left;
+      const tWidth = tableScroll.clientWidth * scaleX;
+      const tRight = tLeft + tWidth;
+      const margin = Math.min(SCROLL_MARGIN_PX, Math.max(0, tWidth * MAX_EDGE_MARGIN_SHARE));
+      if (box.left < tLeft + margin || box.right > tRight - margin) {
+        const delta =
+          box.right - box.left > tWidth - 2 * margin
+            ? box.left - (tLeft + margin)
+            : (box.left + box.right) / 2 - (tLeft + tRight) / 2;
+        tableScroll.scrollLeft += delta / scaleX;
+      }
+    }
+  }
+
+  const box = unionRect(elements);
+  if (!box) return false;
+
+  const scroller = view.scrollDOM;
+  const sRect = scroller.getBoundingClientRect();
+  const viewTop = sRect.top;
+  const viewHeight = scroller.clientHeight * scaleY;
+  const viewBottom = viewTop + viewHeight;
+  const viewLeft = sRect.left;
+  const viewWidth = scroller.clientWidth * scaleX;
+  const viewRight = viewLeft + viewWidth;
+
+  const topMargin = topClearance(view, sRect, viewHeight);
+  const bottomMargin = Math.min(SCROLL_MARGIN_PX, Math.max(0, viewHeight * MAX_EDGE_MARGIN_SHARE));
+  const safeTop = viewTop + topMargin;
+  const safeBottom = Math.max(safeTop, viewBottom - bottomMargin);
+
+  if (scroller.scrollHeight > scroller.clientHeight) {
+    let moveY = 0;
+    const matchHeight = box.bottom - box.top;
+    const safeHeight = safeBottom - safeTop;
+    const inScroller = box.top >= viewTop && box.bottom <= viewBottom;
+    if (box.top < safeTop || box.bottom > safeBottom) {
+      if (inScroller && matchHeight <= safeHeight) {
+        // Already inside the pane, only clipped by the find bar or bottom margin: nudge clear.
+        moveY = box.top < safeTop ? box.top - safeTop : box.bottom - safeBottom;
+      } else if (matchHeight <= safeHeight) {
+        moveY = (box.top + box.bottom) / 2 - (safeTop + safeBottom) / 2;
+      } else {
+        moveY = box.top - safeTop;
+      }
+    }
+    if (moveY) scroller.scrollTop += moveY / scaleY;
+  }
+
+  if (!tableScroll && scroller.scrollWidth > scroller.clientWidth) {
+    const hMargin = Math.min(SCROLL_MARGIN_PX, Math.max(0, viewWidth * MAX_EDGE_MARGIN_SHARE));
+    if (box.left < viewLeft + hMargin || box.right > viewRight - hMargin) {
+      const delta =
+        box.right - box.left > viewWidth - 2 * hMargin
+          ? box.left - (viewLeft + hMargin)
+          : (box.left + box.right) / 2 - (viewLeft + viewRight) / 2;
+      scroller.scrollLeft += delta / scaleX;
+    }
+  }
+
+  return true;
+});
 
 // ---------------------------------------------------------------------------
 // The panel
@@ -399,7 +562,10 @@ class FindPanel implements Panel {
     const match = matchFrom(state, this.query, state.selection.main.from);
     if (!match) return;
     const main = state.selection.main;
-    if (state.selection.ranges.length === 1 && main.from === match.from && main.to === match.to) return;
+    if (state.selection.ranges.length === 1 && main.from === match.from && main.to === match.to) {
+      this.view.dispatch({ effects: scrollToMatch(main, this.view) });
+      return;
+    }
     const selection = EditorSelection.single(match.from, match.to);
     this.view.dispatch({ selection, effects: scrollToMatch(selection.main, this.view), userEvent: 'select.search' });
   }
@@ -775,9 +941,19 @@ export const search: Feature = {
   id: 'search',
   extension: (): Extension => [
     searchState({ top: true, literal: true, createPanel: (view) => new FindPanel(view), scrollToMatch }),
+    scrollSearchMatch,
     replaceOpenField,
     // Above the base keymap, whose Escape collapses the selection (the match) and would win.
-    Prec.high(keymap.of([{ key: 'Escape', run: closeSearchPanel }])),
+    Prec.high(
+      keymap.of([
+        { key: 'Escape', run: closeSearchPanel },
+        {
+          key: 'F3',
+          run: (view) => searchPanelOpen(view.state) && findNext(view),
+          shift: (view) => searchPanelOpen(view.state) && findPrevious(view),
+        },
+      ]),
+    ),
     nearMatch,
     markSources.of(findMarks),
     theme,

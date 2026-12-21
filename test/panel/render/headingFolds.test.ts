@@ -48,6 +48,25 @@ describe('headingFolds', () => {
     expect(visibleText(moved)).toContain('Sub body.');
   });
 
+  it('auto-unfolds a folded section in Rich view when Find selects a match inside it', () => {
+    const start = stateOf('‸' + DOC, { mode: 'view' });
+    const folded = start.update({
+      effects: [toggleHeadingFoldEffect.of(0), redrawFeatureEffect.of('headingFolds')],
+    }).state;
+    expect(folded.field(foldedHeadings).has(0)).toBe(true);
+
+    const subOffset = DOC.indexOf('Sub body.');
+    const clicked = folded.update({ selection: { anchor: subOffset } }).state;
+    expect(clicked.field(foldedHeadings).has(0)).toBe(true);
+
+    const searched = folded.update({
+      selection: { anchor: subOffset, head: subOffset + 'Sub body.'.length },
+      userEvent: 'select.search',
+    }).state;
+    expect(searched.field(foldedHeadings).size).toBe(0);
+    expect(visibleText(searched)).toContain('Sub body.');
+  });
+
   it('auto-unfolds enclosing sections on revealHeading in both Rich view and Rich editor', () => {
     for (const mode of ['view', 'edit'] as const) {
       const start = stateOf('‸' + DOC, { mode });

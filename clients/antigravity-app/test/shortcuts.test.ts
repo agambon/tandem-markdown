@@ -67,6 +67,20 @@ describe('shortcuts', () => {
     });
   });
 
+  it('routes Find and Replace even from inputs while leaving undo and formatting to the input', () => {
+    const inputCtx = { ...editCtx, inInput: true };
+    expect(resolveHostShortcut(press({ key: 'f', code: 'KeyF', ctrlKey: true }), inputCtx)).toEqual({
+      kind: 'command',
+      id: 'find',
+    });
+    expect(resolveHostShortcut(press({ key: 'h', code: 'KeyH', ctrlKey: true }), inputCtx)).toEqual({
+      kind: 'command',
+      id: 'replace',
+    });
+    expect(resolveHostShortcut(press({ key: 'z', code: 'KeyZ', ctrlKey: true }), inputCtx)).toBeNull();
+    expect(resolveHostShortcut(press({ key: 'b', code: 'KeyB', ctrlKey: true }), inputCtx)).toBeNull();
+  });
+
   it('formats platform-aware tooltip shortcut titles', () => {
     expect(shortcutTitle('Save now', HOST_KEYS.save, false)).toBe('Save now (Ctrl+S)');
     expect(shortcutTitle('Save now', HOST_KEYS.save, true)).toContain('⌘');
